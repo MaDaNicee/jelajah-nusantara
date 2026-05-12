@@ -33,6 +33,7 @@ export default function FormatifPage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [scoreData, setScoreData] = useState(null);
+  const [isRestored, setIsRestored] = useState(false);
   const timerRef = useRef(null);
 
   useEffect(() => {
@@ -63,20 +64,24 @@ export default function FormatifPage() {
             setScoreData(fullResult);
             sessionStorage.setItem('hasilFormatif', JSON.stringify(fullResult));
           } else {
+            // Restore answers from localStorage
+            const savedPG = localStorage.getItem(`pg_answers_${parsedUser.id}`);
+            if (savedPG) setPgAnswers(JSON.parse(savedPG));
+            
+            const savedEsai = localStorage.getItem(`esai_answers_${parsedUser.id}`);
+            if (savedEsai) setEsaiAnswers(JSON.parse(savedEsai));
+
+            // Restore question index
+            const savedPgIdx = localStorage.getItem(`pg_idx_${parsedUser.id}`);
+            if (savedPgIdx) setPgIdx(parseInt(savedPgIdx));
+
+            const savedEIdx = localStorage.getItem(`e_idx_${parsedUser.id}`);
+            if (savedEIdx) setEIdx(parseInt(savedEIdx));
+
+            setIsRestored(true);
+
             const savedPhase = sessionStorage.getItem('formatifPhase') || 'intro';
             setPhase(savedPhase);
-
-            const startTimeKey = savedPhase === 'esai' ? 'formatifEsaiStartTime' : 'formatifPgStartTime';
-            const startTime = sessionStorage.getItem(startTimeKey);
-            const durasiMenit = savedPhase === 'esai' ? (appRes.pengaturan?.durasi_esai || 30) : (appRes.pengaturan?.durasi_pg || 30);
-            
-            if (startTime && (savedPhase === 'pg' || savedPhase === 'esai')) {
-              const elapsed = Math.floor((Date.now() - parseInt(startTime)) / 1000);
-              const remaining = (parseInt(durasiMenit) * 60) - elapsed;
-              setTimeLeft(remaining > 0 ? remaining : 0);
-            } else {
-              setTimeLeft(parseInt(durasiMenit) * 60);
-            }
           }
         }
       } catch (e) {
@@ -90,22 +95,43 @@ export default function FormatifPage() {
 
   // Handle phase change
   useEffect(() => {
+    if (loading) return;
+    
     if (phase === 'pg' || phase === 'esai') {
       const startTimeKey = phase === 'esai' ? 'formatifEsaiStartTime' : 'formatifPgStartTime';
+      const durasiStr = phase === 'esai' ? pengaturan.durasi_esai : pengaturan.durasi_pg;
+      const durasiMenit = parseInt(durasiStr || 30);
       
-      if (!sessionStorage.getItem(startTimeKey)) {
+      let initialTime;
+      const savedStartTime = sessionStorage.getItem(startTimeKey);
+      
+      if (savedStartTime) {
+        const elapsed = Math.floor((Date.now() - parseInt(savedStartTime)) / 1000);
+        const remaining = (durasiMenit * 60) - elapsed;
+        initialTime = remaining > 0 ? remaining : 0;
+      } else {
         sessionStorage.setItem(startTimeKey, Date.now().toString());
-        const durasi = phase === 'esai' ? (pengaturan.durasi_esai || 30) : (pengaturan.durasi_pg || 30);
-        setTimeLeft(parseInt(durasi) * 60);
+        initialTime = durasiMenit * 60;
       }
+      
+      setTimeLeft(initialTime);
       sessionStorage.setItem('formatifPhase', phase);
 
       clearInterval(timerRef.current);
+      
+      // Jika waktu sudah habis saat inisialisasi, jangan start interval, langsung handle
+      if (initialTime <= 0) {
+        if (phase === 'pg') handleContinueToEsai();
+        else handleSubmit();
+        return;
+      }
+
       timerRef.current = setInterval(() => {
         setTimeLeft(prev => {
+          if (prev === null) return null;
           if (prev <= 1) {
             clearInterval(timerRef.current);
-            if (phase === 'pg') setPhase('esai');
+            if (phase === 'pg') handleContinueToEsai();
             else handleSubmit();
             return 0;
           }
@@ -114,7 +140,28 @@ export default function FormatifPage() {
       }, 1000);
     }
     return () => clearInterval(timerRef.current);
-  }, [phase, pengaturan]);
+  }, [phase, pengaturan, loading]);
+
+  // Auto-save to localStorage
+  useEffect(() => {
+    if (user && Object.keys(pgAnswers).length > 0) {
+      localStorage.setItem(`pg_answers_${user.id}`, JSON.stringify(pgAnswers));
+    }
+  }, [pgAnswers, user]);
+
+  useEffect(() => {
+    if (user && Object.keys(esaiAnswers).length > 0) {
+      localStorage.setItem(`esai_answers_${user.id}`, JSON.stringify(esaiAnswers));
+    }
+  }, [esaiAnswers, user]);
+
+  useEffect(() => {
+    if (isRestored && user) localStorage.setItem(`pg_idx_${user.id}`, pgIdx.toString());
+  }, [pgIdx, user, isRestored]);
+
+  useEffect(() => {
+    if (isRestored && user) localStorage.setItem(`e_idx_${user.id}`, eIdx.toString());
+  }, [eIdx, user, isRestored]);
 
   const formatTime = (seconds) => {
     if (seconds === null) return '--:--';
@@ -141,6 +188,33 @@ export default function FormatifPage() {
     });
   };
 
+  const syncPGToDB = async () => {
+    try {
+      const nilaiPG = gradePG();
+      await fetch('/api/score', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          siswaId: user.id, 
+          nilaiPG, 
+          pgAnswers,
+          xpGame: parseInt(sessionStorage.getItem('xpGame') || '0'),
+          // Send empty esai for now to avoid overwriting if somehow called later
+          jawabanEsai: [],
+          skorAutoEsai: [],
+          isFinal: false
+        })
+      });
+    } catch (e) {
+      console.error('Failed to sync PG to DB:', e);
+    }
+  };
+
+  const handleContinueToEsai = async () => {
+    setPhase('submitting'); // Show loading state
+    await syncPGToDB();
+    setPhase('esai');
+  };
+
   const handleSubmit = async () => {
     setPhase('submitting');
     const nilaiPG = gradePG();
@@ -156,11 +230,17 @@ export default function FormatifPage() {
     sessionStorage.removeItem('formatifPgStartTime');
     sessionStorage.removeItem('formatifEsaiStartTime');
     sessionStorage.removeItem('formatifPhase');
+    
+    // Clear localStorage
+    localStorage.removeItem(`pg_answers_${user.id}`);
+    localStorage.removeItem(`esai_answers_${user.id}`);
+    localStorage.removeItem(`pg_idx_${user.id}`);
+    localStorage.removeItem(`e_idx_${user.id}`);
 
     try {
       await fetch('/api/score', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ siswaId: user.id, xpGame, nilaiPG, nilaiEsaiAuto: Math.round(nilaiEsaiAuto * 10) / 10, jawabanEsai, skorAutoEsai, pgAnswers })
+        body: JSON.stringify({ siswaId: user.id, xpGame, nilaiPG, nilaiEsaiAuto: Math.round(nilaiEsaiAuto * 10) / 10, jawabanEsai, skorAutoEsai, pgAnswers, isFinal: true })
       });
     } catch (e) { console.error(e); }
     router.push('/hasil');
@@ -294,7 +374,7 @@ export default function FormatifPage() {
               Selanjutnya <ChevronRight size={18} />
             </button>
           ) : (
-            <button className="btn btn-primary" onClick={() => setPhase('esai')} disabled={!pgAnswers[q?.no]} style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+            <button className="btn btn-primary" onClick={handleContinueToEsai} disabled={!pgAnswers[q?.no]} style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
               Lanjut ke Esai <ChevronRight size={18} />
             </button>
           )}

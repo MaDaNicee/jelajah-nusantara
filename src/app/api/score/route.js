@@ -25,6 +25,7 @@ export async function GET(request) {
         nilaiEsaiGuru: true,
         xpGame: true,
         jawabanPG: true,
+        predikat: true,
         siswa: {
           select: {
             esai: {
@@ -42,6 +43,7 @@ export async function GET(request) {
 
     if (score) {
       const isGraded = score.siswa.esai?.status === 'Sudah Dinilai';
+      const isFinished = score.predikat !== 'Belum Dinilai';
       
       // Prepare result object similar to what's stored in session
       const result = {
@@ -73,7 +75,7 @@ export async function GET(request) {
           score.siswa.esai.jawaban5,
         ] : [],
       };
-      return NextResponse.json({ success: true, submitted: true, result });
+      return NextResponse.json({ success: true, submitted: isFinished, result });
     }
 
     return NextResponse.json({ success: true, submitted: false });
@@ -86,20 +88,32 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const data = await request.json();
-    const { siswaId, xpGame, nilaiPG, nilaiEsaiAuto, jawabanEsai, skorAutoEsai, pgAnswers } = data;
+    const { siswaId, xpGame, nilaiPG, nilaiEsaiAuto, jawabanEsai, skorAutoEsai, pgAnswers, isFinal } = data;
 
     if (!siswaId) {
       return NextResponse.json({ success: false, error: 'ID Siswa tidak ditemukan dalam permintaan.' }, { status: 400 });
     }
 
-    const totalNilai = parseFloat(nilaiPG || 0) + parseFloat(nilaiEsaiAuto || 0);
-
     try {
+      // Prepare update object
+      const updateData = { xpGame, nilaiPG, nilaiEsaiAuto, jawabanPG: pgAnswers };
+      
+      // Only set totalNilai and predikat if it's the final submission
+      if (isFinal) {
+        const totalNilai = parseFloat(nilaiPG || 0) + parseFloat(nilaiEsaiAuto || 0);
+        updateData.totalNilai = totalNilai;
+        updateData.predikat = getPredikat(totalNilai);
+      }
+
       // Upsert skor
       await prisma.skor.upsert({
         where: { siswaId },
-        update: { xpGame, nilaiPG, nilaiEsaiAuto, totalNilai, predikat: getPredikat(totalNilai), jawabanPG: pgAnswers },
-        create: { siswaId, xpGame, nilaiPG, nilaiEsaiAuto, totalNilai, predikat: getPredikat(totalNilai), jawabanPG: pgAnswers }
+        update: updateData,
+        create: { 
+          siswaId, 
+          ...updateData,
+          predikat: updateData.predikat || 'Belum Dinilai' // Ensure default for new record if not final
+        }
       });
 
       // Save jawaban esai
