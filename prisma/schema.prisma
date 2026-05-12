@@ -1,0 +1,95 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Siswa {
+  id        Int          @id @default(autoincrement())
+  nama      String
+  kelas     String
+  createdAt DateTime     @default(now())
+  password  String       @default("12345")
+  esai      JawabanEsai?
+  skor      Skor?
+
+  @@unique([nama, kelas])
+}
+
+model SoalPG {
+  id    Int    @id @default(autoincrement())
+  no    Int
+  level String
+  soal  String
+  opsiA String
+  opsiB String
+  opsiC String
+  opsiD String
+  kunci String
+  bobot Int    @default(4)
+}
+
+model SoalEsai {
+  id       Int    @id @default(autoincrement())
+  no       Int
+  level    String
+  soal     String
+  keywords String
+  bobot    Int    @default(12)
+}
+
+model KontenGame {
+  id         Int     @id @default(autoincrement())
+  game       String
+  pertanyaan String
+  jawaban    String
+  opsiSalah  String?
+  xp         Int     @default(10)
+}
+
+model Skor {
+  id            Int      @id @default(autoincrement())
+  siswaId       Int      @unique
+  xpGame        Int      @default(0)
+  nilaiPG       Float    @default(0)
+  nilaiEsaiAuto Float    @default(0)
+  nilaiEsaiGuru Float?
+  totalNilai    Float    @default(0)
+  predikat      String   @default("Belum Dinilai")
+  updatedAt     DateTime @updatedAt
+  jawabanPG     Json?
+  siswa         Siswa    @relation(fields: [siswaId], references: [id])
+}
+
+model JawabanEsai {
+  id        Int      @id @default(autoincrement())
+  siswaId   Int      @unique
+  jawaban1  String?
+  jawaban2  String?
+  jawaban3  String?
+  jawaban4  String?
+  jawaban5  String?
+  skorAuto1 Float?
+  skorAuto2 Float?
+  skorAuto3 Float?
+  skorAuto4 Float?
+  skorAuto5 Float?
+  skorGuru1 Float?
+  skorGuru2 Float?
+  skorGuru3 Float?
+  skorGuru4 Float?
+  skorGuru5 Float?
+  status    String   @default("Belum Dinilai")
+  updatedAt DateTime @updatedAt
+  siswa     Siswa    @relation(fields: [siswaId], references: [id])
+}
+
+model Pengaturan {
+  id    Int     @id @default(autoincrement())
+  key   String  @unique
+  value String
+  label String?
+}
