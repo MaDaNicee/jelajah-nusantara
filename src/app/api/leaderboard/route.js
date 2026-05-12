@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 
+export const revalidate = 30; // Cache leaderboard selama 30 detik
+
 export async function GET() {
   try {
     const scores = await prisma.skor.findMany({

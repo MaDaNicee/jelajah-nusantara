@@ -11,11 +11,25 @@ export async function GET() {
     const sudahDinilai = await prisma.jawabanEsai.count({ where: { status: 'Sudah Dinilai' } });
     const belumDinilai = await prisma.jawabanEsai.count({ where: { status: 'Belum Dinilai' } });
 
-    // Ambil SEMUA siswa agar guru bisa lihat password mereka meskipun belum pengerjaan
+    // Ambil SEMUA siswa dengan field yang spesifik
     const allSiswa = await prisma.siswa.findMany({ 
-      include: { 
-        skor: true
-      }, 
+      select: {
+        id: true,
+        nama: true,
+        kelas: true,
+        password: true,
+        skor: {
+          select: {
+            xpGame: true,
+            nilaiPG: true,
+            nilaiEsaiAuto: true,
+            nilaiEsaiGuru: true,
+            totalNilai: true,
+            predikat: true,
+            jawabanPG: true
+          }
+        }
+      },
       orderBy: { nama: 'asc' } 
     });
 
@@ -33,6 +47,7 @@ export async function GET() {
       }
 
       return {
+        id: s.id,
         nama: s.nama, 
         kelas: s.kelas, 
         password: s.password, 

@@ -209,6 +209,32 @@ a { color: inherit; text-decoration: none; }
   box-shadow: 0 0 0 3px var(--red-glow);
 }
 
+.password-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  transition: var(--transition);
+  z-index: 5;
+}
+
+.password-toggle:hover {
+  color: var(--text-primary);
+}
+
 .input::placeholder { color: var(--text-muted); }
 
 select.input {
@@ -462,7 +488,24 @@ textarea.input { resize: vertical; min-height: 120px; line-height: 1.6; }
 
 .back-btn:hover { background: rgba(255, 255, 255, 0.1); }
 
-.page-title { font-size: 1.2rem; }
+.page-title { 
+  font-size: 1.2rem; 
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* === SKELETON === */
+.skeleton {
+  background: linear-gradient(90deg, var(--bg-secondary) 25%, var(--bg-glass) 50%, var(--bg-secondary) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-loading 1.5s infinite;
+}
+
+@keyframes skeleton-loading {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
 
 /* === ANIMATIONS === */
 @keyframes fadeInUp {
@@ -492,15 +535,65 @@ textarea.input { resize: vertical; min-height: 120px; line-height: 1.6; }
 }
 
 @keyframes glow {
-  0%, 100% { box-shadow: 0 0 5px var(--red-glow); }
-  50% { box-shadow: 0 0 20px var(--red-glow), 0 0 40px var(--gold-glow); }
+  0%, 100% { box-shadow: 0 0 5px var(--red-glow); border-color: var(--border-glass); }
+  50% { box-shadow: 0 0 20px var(--red-glow), 0 0 40px var(--gold-glow); border-color: rgba(220, 38, 38, 0.3); }
+}
+
+.animate-slow-glow {
+  animation: slowGlow 4s ease-in-out infinite;
+}
+
+@keyframes slowGlow {
+  0%, 100% { 
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+    border-color: var(--border-glass);
+  }
+  50% { 
+    box-shadow: var(--shadow-glow); 
+    border-color: rgba(220, 38, 38, 0.3);
+  }
 }
 
 .animate-in { animation: fadeInUp 0.5s ease forwards; }
 .animate-slide { animation: slideIn 0.4s ease forwards; }
 .animate-pulse { animation: pulse 2s ease-in-out infinite; }
+.animate-pulse-subtle { animation: pulseSubtle 3s ease-in-out infinite; }
 .animate-shake { animation: shake 0.3s ease; }
 .animate-glow { animation: glow 2s ease-in-out infinite; }
+
+/* === SHINE EFFECT === */
+.shine-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.shine-card::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -100%;
+  width: 50%;
+  height: 200%;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(255, 255, 255, 0.1),
+    transparent
+  );
+  transform: rotate(30deg);
+  animation: shine 4s infinite;
+}
+
+@keyframes shine {
+  0% { left: -100%; }
+  15% { left: 150%; }
+  100% { left: 150%; }
+}
+
+@keyframes pulseSubtle {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
 
 /* === XP POPUP === */
 .xp-popup {
@@ -846,3 +939,26 @@ textarea.input { resize: vertical; min-height: 120px; line-height: 1.6; }
 
 .tab.active { background: var(--bg-card); color: var(--text-primary); }
 .tab:hover:not(.active) { color: var(--text-secondary); }
+
+/* Custom Dropdown & Scrollbar */
+.dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--teal) !important;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--border-glass);
+  border-radius: 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}

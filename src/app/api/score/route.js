@@ -1,11 +1,86 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 
+export const dynamic = 'force-dynamic';
+
 function getPredikat(nilai) {
   if (nilai >= 90) return 'Sangat Baik';
   if (nilai >= 80) return 'Baik';
   if (nilai >= 70) return 'Cukup';
   return 'Perlu Bimbingan';
+}
+
+export async function GET(request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const siswaId = searchParams.get('siswaId');
+
+    if (!siswaId) return NextResponse.json({ success: false, error: 'siswaId required' }, { status: 400 });
+
+    const score = await prisma.skor.findUnique({
+      where: { siswaId: parseInt(siswaId) },
+      select: {
+        nilaiPG: true,
+        nilaiEsaiAuto: true,
+        nilaiEsaiGuru: true,
+        xpGame: true,
+        jawabanPG: true,
+        siswa: {
+          select: {
+            esai: {
+              select: {
+                status: true,
+                jawaban1: true, jawaban2: true, jawaban3: true, jawaban4: true, jawaban5: true,
+                skorAuto1: true, skorAuto2: true, skorAuto3: true, skorAuto4: true, skorAuto5: true,
+                skorGuru1: true, skorGuru2: true, skorGuru3: true, skorGuru4: true, skorGuru5: true,
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (score) {
+      const isGraded = score.siswa.esai?.status === 'Sudah Dinilai';
+      
+      // Prepare result object similar to what's stored in session
+      const result = {
+        nilaiPG: score.nilaiPG,
+        nilaiEsaiAuto: score.nilaiEsaiAuto,
+        nilaiEsaiGuru: score.nilaiEsaiGuru,
+        isGraded: isGraded,
+        skorAutoEsai: score.siswa.esai ? [
+          score.siswa.esai.skorAuto1,
+          score.siswa.esai.skorAuto2,
+          score.siswa.esai.skorAuto3,
+          score.siswa.esai.skorAuto4,
+          score.siswa.esai.skorAuto5,
+        ] : [0,0,0,0,0],
+        skorGuruEsai: score.siswa.esai ? [
+          score.siswa.esai.skorGuru1,
+          score.siswa.esai.skorGuru2,
+          score.siswa.esai.skorGuru3,
+          score.siswa.esai.skorGuru4,
+          score.siswa.esai.skorGuru5,
+        ] : null,
+        xpGame: score.xpGame,
+        pgAnswers: score.jawabanPG,
+        jawabanEsai: score.siswa.esai ? [
+          score.siswa.esai.jawaban1,
+          score.siswa.esai.jawaban2,
+          score.siswa.esai.jawaban3,
+          score.siswa.esai.jawaban4,
+          score.siswa.esai.jawaban5,
+        ] : [],
+      };
+      return NextResponse.json({ success: true, submitted: true, result });
+    }
+
+    return NextResponse.json({ success: true, submitted: false });
+  } catch (error) {
+    console.error('Check score error:', error);
+    return NextResponse.json({ success: false }, { status: 500 });
+  }
 }
 
 export async function POST(request) {

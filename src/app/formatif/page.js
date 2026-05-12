@@ -1,8 +1,21 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-
-const BLOOM_BADGE = { C1: 'badge-c1', C2: 'badge-c2', C3: 'badge-c3', C4: 'badge-c4', C5: 'badge-c5', C6: 'badge-c6' };
+import { 
+  ArrowLeft, 
+  ClipboardList, 
+  FileText, 
+  Rocket, 
+  Timer, 
+  ChevronLeft, 
+  ChevronRight, 
+  CheckCircle2,
+  History,
+  XCircle,
+  Check,
+  X 
+} from 'lucide-react';
+import ReviewSection, { BLOOM_BADGE, BLOOM_NAME } from '@/components/ReviewSection';
 
 export default function FormatifPage() {
   const router = useRouter();
@@ -17,35 +30,62 @@ export default function FormatifPage() {
   const [loading, setLoading] = useState(true);
   const [timeLeft, setTimeLeft] = useState(null);
   const [pengaturan, setPengaturan] = useState({});
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [showReview, setShowReview] = useState(false);
+  const [scoreData, setScoreData] = useState(null);
   const timerRef = useRef(null);
 
   useEffect(() => {
     const u = sessionStorage.getItem('user');
     if (!u) { router.push('/'); return; }
-    setUser(JSON.parse(u));
-    fetch('/api/app-data').then(r => r.json()).then(d => {
-      setSoalPG(d.soalPG || []);
-      setSoalEsai(d.soalEsai || []);
-      setPengaturan(d.pengaturan || {});
-      
-      const savedPhase = sessionStorage.getItem('formatifPhase') || 'intro';
-      setPhase(savedPhase);
+    const parsedUser = JSON.parse(u);
+    setUser(parsedUser);
 
-      // Timer persistence logic per phase
-      const startTimeKey = savedPhase === 'esai' ? 'formatifEsaiStartTime' : 'formatifPgStartTime';
-      const startTime = sessionStorage.getItem(startTimeKey);
-      const durasiMenit = savedPhase === 'esai' ? (d.pengaturan?.durasi_esai || 30) : (d.pengaturan?.durasi_pg || 30);
-      
-      if (startTime && (savedPhase === 'pg' || savedPhase === 'esai')) {
-        const elapsed = Math.floor((Date.now() - parseInt(startTime)) / 1000);
-        const remaining = (parseInt(durasiMenit) * 60) - elapsed;
-        setTimeLeft(remaining > 0 ? remaining : 0);
-      } else {
-        setTimeLeft(parseInt(durasiMenit) * 60);
+    const checkStatus = async () => {
+      try {
+        const [appRes, scoreRes] = await Promise.all([
+          fetch('/api/app-data').then(r => r.json()),
+          fetch(`/api/score?siswaId=${parsedUser.id}`).then(r => r.json())
+        ]);
+
+        if (appRes.success) {
+          setSoalPG(appRes.soalPG || []);
+          setSoalEsai(appRes.soalEsai || []);
+          setPengaturan(appRes.pengaturan || {});
+          
+          if (scoreRes.success && scoreRes.submitted) {
+            setHasSubmitted(true);
+            const fullResult = { 
+              ...scoreRes.result, 
+              soalPG: appRes.soalPG, 
+              soalEsai: appRes.soalEsai 
+            };
+            setScoreData(fullResult);
+            sessionStorage.setItem('hasilFormatif', JSON.stringify(fullResult));
+          } else {
+            const savedPhase = sessionStorage.getItem('formatifPhase') || 'intro';
+            setPhase(savedPhase);
+
+            const startTimeKey = savedPhase === 'esai' ? 'formatifEsaiStartTime' : 'formatifPgStartTime';
+            const startTime = sessionStorage.getItem(startTimeKey);
+            const durasiMenit = savedPhase === 'esai' ? (appRes.pengaturan?.durasi_esai || 30) : (appRes.pengaturan?.durasi_pg || 30);
+            
+            if (startTime && (savedPhase === 'pg' || savedPhase === 'esai')) {
+              const elapsed = Math.floor((Date.now() - parseInt(startTime)) / 1000);
+              const remaining = (parseInt(durasiMenit) * 60) - elapsed;
+              setTimeLeft(remaining > 0 ? remaining : 0);
+            } else {
+              setTimeLeft(parseInt(durasiMenit) * 60);
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Fetch error:', e);
       }
-      
       setLoading(false);
-    });
+    };
+
+    checkStatus();
   }, [router]);
 
   // Handle phase change
@@ -120,7 +160,7 @@ export default function FormatifPage() {
     try {
       await fetch('/api/score', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ siswaId: user.id, xpGame, nilaiPG, nilaiEsaiAuto: Math.round(nilaiEsaiAuto * 10) / 10, jawabanEsai, skorAutoEsai })
+        body: JSON.stringify({ siswaId: user.id, xpGame, nilaiPG, nilaiEsaiAuto: Math.round(nilaiEsaiAuto * 10) / 10, jawabanEsai, skorAutoEsai, pgAnswers })
       });
     } catch (e) { console.error(e); }
     router.push('/hasil');
@@ -128,15 +168,61 @@ export default function FormatifPage() {
 
   if (loading) return <div className="loading-overlay"><div className="spinner" style={{ width: 40, height: 40 }}></div><p className="loading-text">Memuat soal...</p></div>;
 
+  // === REVIEW VIEW ===
+  if (showReview && scoreData) return (
+    <div className="container">
+      <div className="page-header">
+        <button className="back-btn" onClick={() => setShowReview(false)}><ArrowLeft size={20} /></button>
+        <h1 className="page-title">Review Jawaban</h1>
+      </div>
+
+      <ReviewSection scoreData={scoreData} />
+
+      <button className="btn btn-outline" style={{ marginTop: 16 }} onClick={() => setShowReview(false)}>
+        ← Kembali
+      </button>
+    </div>
+  );
+
+  // === ALREADY SUBMITTED ===
+  if (hasSubmitted) return (
+    <div className="container">
+      <div className="page-header">
+        <button className="back-btn" onClick={() => router.push('/dashboard')}><ArrowLeft size={20} /></button>
+        <h1 className="page-title">Asesmen Formatif</h1>
+      </div>
+      <div className="card animate-in" style={{ textAlign: 'center' }}>
+        <div style={{ color: 'var(--green)', marginBottom: 16, display: 'flex', justifyContent: 'center' }}>
+          <CheckCircle2 size={64} />
+        </div>
+        <h2 style={{ fontSize: '1.2rem', marginBottom: 8 }}>Anda Sudah Mengerjakan</h2>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.6, marginBottom: 20 }}>
+          Terima kasih! Anda telah menyelesaikan asesmen formatif ini. <br/>
+          Silakan review jawaban Anda di bawah ini.
+        </p>
+        <button className="btn btn-primary" onClick={() => setShowReview(true)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%' }}>
+          <ClipboardList size={20} /> Review Jawaban
+        </button>
+        <button className="btn btn-outline" onClick={() => router.push('/dashboard')} style={{ marginTop: 12, width: '100%' }}>
+          Kembali ke Dashboard
+        </button>
+      </div>
+    </div>
+  );
+
   // === INTRO ===
   if (phase === 'intro') return (
     <div className="container">
       <div className="page-header">
-        <button className="back-btn" onClick={() => router.push('/dashboard')}>←</button>
-        <h1 className="page-title">📝 Asesmen Formatif</h1>
+        <button className="back-btn" onClick={() => router.push('/dashboard')}><ArrowLeft size={20} /></button>
+        <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <FileText size={20} /> Asesmen Formatif
+        </h1>
       </div>
       <div className="card animate-in" style={{ textAlign: 'center' }}>
-        <div style={{ fontSize: '3rem', marginBottom: 12 }}>📋</div>
+        <div style={{ color: 'var(--teal)', marginBottom: 16, display: 'flex', justifyContent: 'center' }}>
+          <ClipboardList size={64} />
+        </div>
         <h2 style={{ fontSize: '1.2rem', marginBottom: 8 }}>Siap Mengerjakan?</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.6, marginBottom: 20 }}>
           Asesmen ini terdiri dari 2 bagian:<br/>
@@ -147,7 +233,9 @@ export default function FormatifPage() {
           <div className="stat-card"><div className="stat-value">10</div><div className="stat-label">Soal PG</div></div>
           <div className="stat-card"><div className="stat-value">5</div><div className="stat-label">Soal Esai</div></div>
         </div>
-        <button className="btn btn-primary" onClick={() => setPhase('pg')}>🚀 Mulai Mengerjakan</button>
+        <button className="btn btn-primary" onClick={() => setPhase('pg')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%' }}>
+          <Rocket size={20} /> Mulai Mengerjakan
+        </button>
       </div>
     </div>
   );
@@ -158,8 +246,8 @@ export default function FormatifPage() {
   );
 
   const TimerDisplay = () => (
-    <div className={`timer ${timeLeft < 300 ? 'danger' : ''}`} style={{ fontSize: '1rem', background: 'var(--bg-glass)', padding: '4px 12px', borderRadius: 8, border: '1px solid var(--border-glass)' }}>
-      ⏱️ {formatTime(timeLeft)}
+    <div className={`timer ${timeLeft < 300 ? 'danger' : ''}`} style={{ fontSize: '1rem', background: 'var(--bg-glass)', padding: '4px 12px', borderRadius: 8, border: '1px solid var(--border-glass)', display: 'flex', alignItems: 'center', gap: 6 }}>
+      <Timer size={18} /> {formatTime(timeLeft)}
     </div>
   );
 
@@ -169,10 +257,10 @@ export default function FormatifPage() {
     return (
       <div className="container">
         <div className="page-header">
-          <button className="back-btn" onClick={() => pgIdx > 0 ? setPgIdx(i => i - 1) : setPhase('intro')}>←</button>
+          <button className="back-btn" onClick={() => pgIdx > 0 ? setPgIdx(i => i - 1) : setPhase('intro')}><ArrowLeft size={20} /></button>
           <div style={{ flex: 1 }}>
             <h1 className="page-title" style={{ fontSize: '1rem' }}>Pilihan Ganda</h1>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Soal {pgIdx + 1}/10</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Soal {pgIdx + 1}/{soalPG.length}</span>
           </div>
           <TimerDisplay />
         </div>
@@ -196,11 +284,19 @@ export default function FormatifPage() {
           )}
         </div>
         <div style={{ display: 'flex', gap: 12, marginTop: 20 }}>
-          {pgIdx > 0 && <button className="btn btn-outline" onClick={() => setPgIdx(i => i - 1)}>← Sebelumnya</button>}
+          {pgIdx > 0 && (
+            <button className="btn btn-outline" onClick={() => setPgIdx(i => i - 1)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <ChevronLeft size={18} /> Sebelumnya
+            </button>
+          )}
           {pgIdx < soalPG.length - 1 ? (
-            <button className="btn btn-teal" onClick={() => setPgIdx(i => i + 1)} disabled={!pgAnswers[q?.no]}>Selanjutnya →</button>
+            <button className="btn btn-teal" onClick={() => setPgIdx(i => i + 1)} disabled={!pgAnswers[q?.no]} style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+              Selanjutnya <ChevronRight size={18} />
+            </button>
           ) : (
-            <button className="btn btn-primary" onClick={() => setPhase('esai')} disabled={!pgAnswers[q?.no]}>Lanjut ke Esai →</button>
+            <button className="btn btn-primary" onClick={() => setPhase('esai')} disabled={!pgAnswers[q?.no]} style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+              Lanjut ke Esai <ChevronRight size={18} />
+            </button>
           )}
         </div>
       </div>
@@ -211,10 +307,10 @@ export default function FormatifPage() {
   return (
     <div className="container">
       <div className="page-header">
-        <button className="back-btn" onClick={() => eIdx > 0 ? setEIdx(i => i - 1) : setPhase('pg')}>←</button>
+        <button className="back-btn" onClick={() => eIdx > 0 ? setEIdx(i => i - 1) : setPhase('pg')}><ArrowLeft size={20} /></button>
         <div style={{ flex: 1 }}>
           <h1 className="page-title" style={{ fontSize: '1rem' }}>Esai (Uraian)</h1>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Soal {eIdx + 1}/5</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Soal {eIdx + 1}/{soalEsai.length}</span>
         </div>
         <TimerDisplay />
       </div>
@@ -234,11 +330,19 @@ export default function FormatifPage() {
         )}
       </div>
       <div style={{ display: 'flex', gap: 12, marginTop: 20 }}>
-        {eIdx > 0 && <button className="btn btn-outline" onClick={() => setEIdx(i => i - 1)}>← Sebelumnya</button>}
+        {eIdx > 0 && (
+          <button className="btn btn-outline" onClick={() => setEIdx(i => i - 1)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <ChevronLeft size={18} /> Sebelumnya
+          </button>
+        )}
         {eIdx < soalEsai.length - 1 ? (
-          <button className="btn btn-teal" onClick={() => setEIdx(i => i + 1)}>Selanjutnya →</button>
+          <button className="btn btn-teal" onClick={() => setEIdx(i => i + 1)} style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+            Selanjutnya <ChevronRight size={18} />
+          </button>
         ) : (
-          <button className="btn btn-primary" onClick={handleSubmit}>✅ Kirim Jawaban</button>
+          <button className="btn btn-primary" onClick={handleSubmit} style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+            <CheckCircle2 size={18} /> Kirim Jawaban
+          </button>
         )}
       </div>
     </div>

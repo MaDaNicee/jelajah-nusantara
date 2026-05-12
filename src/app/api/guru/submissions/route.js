@@ -1,10 +1,25 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const submissions = await prisma.jawabanEsai.findMany({
-      include: { siswa: true },
+      select: {
+        id: true,
+        siswaId: true,
+        jawaban1: true, jawaban2: true, jawaban3: true, jawaban4: true, jawaban5: true,
+        skorAuto1: true, skorAuto2: true, skorAuto3: true, skorAuto4: true, skorAuto5: true,
+        skorGuru1: true, skorGuru2: true, skorGuru3: true, skorGuru4: true, skorGuru5: true,
+        status: true,
+        siswa: {
+          select: {
+            nama: true,
+            kelas: true
+          }
+        }
+      },
       orderBy: { updatedAt: 'desc' }
     });
 

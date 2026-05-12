@@ -1,6 +1,10 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { 
+  Users, BarChart3, Settings, ClipboardList, PenTool, 
+  Search, RefreshCw, ArrowLeft, Save, X, CheckCircle2, AlertCircle, Trash2 
+} from 'lucide-react';
 
 export default function GuruPage() {
   const router = useRouter();
@@ -16,8 +20,13 @@ export default function GuruPage() {
   const [skorInput, setSkorInput] = useState([0, 0, 0, 0, 0]);
   const [saving, setSaving] = useState(false);
   
+  // Delete State
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  
   // Review PG state
   const [reviewPG, setReviewPG] = useState(null);
+  const [localDurasiPG, setLocalDurasiPG] = useState('');
+  const [localDurasiEsai, setLocalDurasiEsai] = useState('');
 
   // Edit State
   const [editingSoal, setEditingSoal] = useState(null);
@@ -36,7 +45,11 @@ export default function GuruPage() {
       if (subsRes.submissions) setSubmissions(subsRes.submissions);
       if (appRes.soalEsai) setSoalEsai(appRes.soalEsai);
       if (appRes.soalPG) setSoalPG(appRes.soalPG);
-      if (appRes.pengaturan) setPengaturan(appRes.pengaturan);
+      if (appRes.pengaturan) {
+        setPengaturan(appRes.pengaturan);
+        setLocalDurasiPG(appRes.pengaturan.durasi_pg || '30');
+        setLocalDurasiEsai(appRes.pengaturan.durasi_esai || '30');
+      }
     } catch (e) { 
       console.error('Error loading dashboard data:', e);
       alert('Gagal memuat data. Periksa koneksi internet Anda.');
@@ -97,23 +110,81 @@ export default function GuruPage() {
     setSaving(false);
   };
 
+  const handleDeleteSiswa = async () => {
+    if (!confirmDelete) return;
+    setSaving(true);
+    try {
+      const res = await fetch('/api/guru/siswa', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: confirmDelete.id })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setConfirmDelete(null);
+        await loadData();
+      } else {
+        alert(data.error || 'Gagal menghapus siswa');
+      }
+    } catch (e) {
+      console.error(e);
+      alert('Terjadi kesalahan saat menghapus siswa');
+    }
+    setSaving(false);
+  };
+
   if (loading) return <div className="loading-overlay"><div className="spinner" style={{ width: 40, height: 40 }}></div><p className="loading-text">Memuat data terbaru...</p></div>;
 
   return (
     <div className="container-wide" style={{ padding: 16, minHeight: '100vh' }}>
-      <div className="page-header">
-        <button className="back-btn" onClick={() => { sessionStorage.removeItem('guru'); router.push('/'); }}>←</button>
-        <div style={{ flex: 1 }}>
-          <h1 className="page-title">👩‍🏫 Dashboard Guru</h1>
+      {/* Confirmation Popup */}
+      {confirmDelete && (
+        <div className="loading-overlay" style={{ zIndex: 1000 }}>
+          <div className="card animate-in" style={{ maxWidth: 400, width: '90%', textAlign: 'center' }}>
+            <div style={{ color: 'var(--red)', marginBottom: 16 }}>
+              <AlertCircle size={48} />
+            </div>
+            <h2 style={{ fontSize: '1.2rem', marginBottom: 8 }}>Hapus Siswa?</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: 20 }}>
+              Apakah Anda yakin ingin menghapus <strong>{confirmDelete.nama}</strong>? Seluruh data nilai dan jawaban akan ikut terhapus permanen.
+            </p>
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button className="btn btn-primary" style={{ background: 'var(--red)', border: 'none' }} onClick={handleDeleteSiswa} disabled={saving}>
+                {saving ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+              <button className="btn btn-outline" onClick={() => setConfirmDelete(null)} disabled={saving}>
+                Batal
+              </button>
+            </div>
+          </div>
         </div>
-        <button className="btn btn-sm btn-outline" style={{ width: 'auto' }} onClick={loadData}>🔄 Refresh Data</button>
+      )}
+
+      <div className="page-header">
+        <button className="back-btn" onClick={() => { sessionStorage.removeItem('guru'); router.push('/'); }}>
+          <ArrowLeft />
+        </button>
+        <div style={{ flex: 1 }}>
+          <h1 className="page-title">Dashboard Guru</h1>
+        </div>
+        <button className="btn btn-sm btn-outline" style={{ width: 'auto' }} onClick={loadData}>
+          <RefreshCw size={16} /> Refresh Data
+        </button>
       </div>
 
       <div className="tabs">
-        <button className={`tab ${tab === 'rekap' ? 'active' : ''}`} onClick={() => setTab('rekap')}>📋 Rekap Siswa</button>
-        <button className={`tab ${tab === 'stats' ? 'active' : ''}`} onClick={() => setTab('stats')}>📊 Statistik</button>
-        <button className={`tab ${tab === 'soal' ? 'active' : ''}`} onClick={() => setTab('soal')}>⚙️ Kelola Soal</button>
-        <button className={`tab ${tab === 'esai' ? 'active' : ''}`} onClick={() => setTab('esai')}>📝 Nilai Esai</button>
+        <button className={`tab ${tab === 'rekap' ? 'active' : ''}`} onClick={() => setTab('rekap')}>
+          <ClipboardList size={16} /> Rekap Siswa
+        </button>
+        <button className={`tab ${tab === 'stats' ? 'active' : ''}`} onClick={() => setTab('stats')}>
+          <BarChart3 size={16} /> Statistik
+        </button>
+        <button className={`tab ${tab === 'soal' ? 'active' : ''}`} onClick={() => setTab('soal')}>
+          <Settings size={16} /> Kelola Soal
+        </button>
+        <button className={`tab ${tab === 'esai' ? 'active' : ''}`} onClick={() => setTab('esai')}>
+          <PenTool size={16} /> Nilai Esai
+        </button>
       </div>
 
       {/* === REKAP TAB (Utama) === */}
@@ -123,7 +194,9 @@ export default function GuruPage() {
             <div className="card animate-in">
                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h3 style={{ fontSize: '1rem' }}>Review Jawaban: {reviewPG.nama}</h3>
-                <button className="btn btn-sm btn-outline" style={{width:'auto'}} onClick={() => setReviewPG(null)}>✕ Tutup</button>
+                <button className="btn btn-sm btn-outline" style={{width:'auto'}} onClick={() => setReviewPG(null)}>
+                  <X size={16} /> Tutup
+                </button>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {soalPG.map((q, idx) => {
@@ -137,7 +210,7 @@ export default function GuruPage() {
                           Siswa: <strong>{sAnswer || '-'}</strong>
                         </span>
                         <span>Kunci: <strong>{q.kunci}</strong></span>
-                        <span style={{ marginLeft: 'auto', fontWeight: 700 }}>{isCorrect ? '✓' : '✗'}</span>
+                        <span style={{ marginLeft: 'auto', fontWeight: 700 }}>{isCorrect ? <CheckCircle2 size={16} /> : <X size={16} />}</span>
                       </div>
                     </div>
                   )
@@ -147,7 +220,7 @@ export default function GuruPage() {
           ) : (
             <>
               {(!stats.semuaSiswa || stats.semuaSiswa.length === 0) ? (
-                <div className="empty-state"><div className="empty-icon">📋</div><p>Belum ada data siswa yang mendaftar.</p></div>
+                <div className="empty-state"><div className="empty-icon"><ClipboardList size={48} /></div><p>Belum ada data siswa yang mendaftar.</p></div>
               ) : (
                 <div className="table-wrap">
                   <table className="table"><thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Password</th><th>Status</th><th>Total</th><th>Aksi</th></tr></thead><tbody>{stats.semuaSiswa.map((s, i) => (
@@ -158,7 +231,16 @@ export default function GuruPage() {
                           <td style={{ color: 'var(--gold)', fontWeight: 600, fontSize: '0.85rem' }}>{s.password}</td>
                           <td><span className={`badge ${s.totalNilai > 0 ? 'badge-success' : 'badge-warning'}`}>{s.predikat}</span></td>
                           <td style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{Math.round(s.totalNilai)}</td>
-                          <td><button className="btn btn-sm btn-outline" style={{ padding: '4px 8px', fontSize: '0.7rem', width: 'auto' }} onClick={() => setReviewPG(s)}>🔍 Review</button></td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button className="btn btn-sm btn-outline" style={{ padding: '4px 8px', fontSize: '0.7rem', width: 'auto' }} onClick={() => setReviewPG(s)}>
+                                <Search size={14} /> Review
+                              </button>
+                              <button className="btn btn-sm btn-outline" style={{ padding: '4px 8px', fontSize: '0.7rem', width: 'auto', color: 'var(--red)', borderColor: 'rgba(220, 38, 38, 0.3)' }} onClick={() => setConfirmDelete(s)}>
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
                         </tr>
                       ))}</tbody></table>
                 </div>
@@ -180,27 +262,41 @@ export default function GuruPage() {
             <div className="card-flat">
               <label style={{ fontSize: '0.8rem', display: 'block', marginBottom: 8 }}>Durasi PG (Menit)</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <input type="number" className="input" style={{ width: 80 }} value={pengaturan.durasi_pg || 30} 
-                  onChange={(e) => updateSettings('durasi_pg', e.target.value)} />
+                <input 
+                  type="text" 
+                  inputMode="numeric" 
+                  className="input" 
+                  style={{ width: 80 }} 
+                  value={localDurasiPG} 
+                  onChange={(e) => setLocalDurasiPG(e.target.value)}
+                  onBlur={(e) => updateSettings('durasi_pg', e.target.value)} />
                 <span style={{ fontSize: '0.85rem' }}>Menit</span>
               </div>
+              <p style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: 4 }}>*Tersimpan otomatis saat klik luar</p>
             </div>
             <div className="card-flat">
               <label style={{ fontSize: '0.8rem', display: 'block', marginBottom: 8 }}>Durasi Esai (Menit)</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <input type="number" className="input" style={{ width: 80 }} value={pengaturan.durasi_esai || 30} 
-                  onChange={(e) => updateSettings('durasi_esai', e.target.value)} />
+                <input 
+                  type="text" 
+                  inputMode="numeric" 
+                  className="input" 
+                  style={{ width: 80 }} 
+                  value={localDurasiEsai} 
+                  onChange={(e) => setLocalDurasiEsai(e.target.value)}
+                  onBlur={(e) => updateSettings('durasi_esai', e.target.value)} />
                 <span style={{ fontSize: '0.85rem' }}>Menit</span>
               </div>
+              <p style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: 4 }}>*Tersimpan otomatis saat klik luar</p>
             </div>
           </div>
           <h3 className="section-title">Distribusi Nilai</h3>
           <div className="card-flat">
             {[
-              { label: '⭐ Sangat Baik (90-100)', val: stats.distribusi?.sangatBaik || 0, color: 'var(--gold)' },
-              { label: '🟢 Baik (80-89)', val: stats.distribusi?.baik || 0, color: 'var(--green)' },
-              { label: '🔵 Cukup (70-79)', val: stats.distribusi?.cukup || 0, color: 'var(--blue)' },
-              { label: '🟡 Perlu Bimbingan (<70)', val: stats.distribusi?.perluBimbingan || 0, color: 'var(--orange)' },
+              { label: 'Sangat Baik (90-100)', val: stats.distribusi?.sangatBaik || 0, color: 'var(--gold)' },
+              { label: 'Baik (80-89)', val: stats.distribusi?.baik || 0, color: 'var(--green)' },
+              { label: 'Cukup (70-79)', val: stats.distribusi?.cukup || 0, color: 'var(--blue)' },
+              { label: 'Perlu Bimbingan (<70)', val: stats.distribusi?.perluBimbingan || 0, color: 'var(--orange)' },
             ].map(d => (
               <div key={d.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-glass)' }}>
                 <span style={{ fontSize: '0.85rem' }}>{d.label}</span>
@@ -243,9 +339,13 @@ export default function GuruPage() {
                   <input className="input" value={editForm.keywords} onChange={e => setEditForm({...editForm, keywords: e.target.value})} />
                 </div>
               )}
-              <div style={{ display: 'flex', gap: 12, marginTop: 16 }}>
-                <button className="btn btn-primary" onClick={handleSaveSoal} disabled={saving}>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</button>
-                <button className="btn btn-outline" style={{width:'auto'}} onClick={() => setEditingSoal(null)}>Batal</button>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 16 }}>
+                <button className="btn btn-primary" onClick={handleSaveSoal} disabled={saving}>
+                  <Save size={18} /> {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+                <button className="btn btn-outline" style={{width:'auto'}} onClick={() => setEditingSoal(null)}>
+                  <X size={18} /> Batal
+                </button>
               </div>
             </div>
           ) : (
@@ -276,7 +376,9 @@ export default function GuruPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h3 style={{ fontSize: '1rem' }}>Menilai: {grading.nama} ({grading.kelas})</h3>
-                <button className="btn btn-sm btn-outline" style={{width:'auto'}} onClick={() => setGrading(null)}>✕ Batal</button>
+                <button className="btn btn-sm btn-outline" style={{width:'auto'}} onClick={() => setGrading(null)}>
+                  <X size={16} /> Batal
+                </button>
               </div>
               {soalEsai.map((q, i) => (
                 <div key={i} className="guru-esai-card">
@@ -302,13 +404,13 @@ export default function GuruPage() {
                 <span style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--gold)' }}>{skorInput.reduce((a, b) => a + Number(b), 0)}/60</span>
               </div>
               <button className="btn btn-gold" onClick={handleGrade} disabled={saving}>
-                {saving ? 'Menyimpan...' : '✅ Simpan Nilai'}
+                {saving ? 'Menyimpan...' : <><CheckCircle2 size={18} /> Simpan Nilai</>}
               </button>
             </div>
           ) : (
             <>
               {submissions.length === 0 ? (
-                <div className="empty-state"><div className="empty-icon">📝</div><p>Belum ada jawaban esai masuk.</p></div>
+                <div className="empty-state"><div className="empty-icon"><PenTool size={48} /></div><p>Belum ada jawaban esai masuk.</p></div>
               ) : submissions.map(s => (
                 <div key={s.id} className="guru-esai-card animate-in" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>

@@ -59,8 +59,9 @@ export async function POST(request) {
       if (!confirmPassword) {
         return NextResponse.json({ 
           success: false, 
-          error: 'Nama ini belum terdaftar. Silakan masukkan "Konfirmasi Password" untuk mendaftar akun baru.' 
-        }, { status: 400 });
+          isNewUser: true,
+          error: 'Nama ini belum terdaftar. Silakan masukkan kembali password Anda pada kolom "Konfirmasi Password" untuk mendaftar.' 
+        }, { status: 404 });
       }
 
       if (password !== confirmPassword) {
